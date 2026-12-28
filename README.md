@@ -21,6 +21,16 @@ serves it itself, to this PC only; nothing is sent anywhere. Each run makes a
 new secret key, and requests without it are refused. The page can only work on
 the folder you started it with. Press **Quit** on the page when you are done.
 
+## Talk to Claude Code about your screen
+
+`voice/` adds a `/look` command to Claude Code. Copy its three files into
+`%USERPROFILE%\.claude\skills\look\`, start Claude Code, turn on dictation with
+`/voice`, then hold Space and say "look at my screen, why is this failing?".
+
+It takes one screenshot each time you ask (it is not a live stream), sends it to
+Claude as part of your conversation, and reads a short answer aloud. Close
+anything private first.
+
 ## What it will not do
 
 - `space`, `dupes` and `port` change nothing.
