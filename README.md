@@ -10,8 +10,16 @@ standard library only. Written by Claude (Anthropic's AI) for Chirag to study.
 | "My Downloads folder is a mess" | `handy tidy [folder]`, then add `--go` |
 | "I did not want that" | `handy undo` |
 | "Port 3000 is already in use" | `handy port 3000` |
+| "I prefer clicking to typing" | `handy ui` |
 
 With no folder given, Downloads is used.
+
+## The dashboard
+
+`handy ui` opens a page in your browser with all of the above. The program
+serves it itself, to this PC only; nothing is sent anywhere. Each run makes a
+new secret key, and requests without it are refused. The page can only work on
+the folder you started it with. Press **Quit** on the page when you are done.
 
 ## What it will not do
 
@@ -36,4 +44,4 @@ target\release\handy.exe
 
 ## Reading order
 
-`main.rs`, `walk.rs`, `space.rs`, `dupes.rs`, `tidy.rs`, `port.rs`.
+`main.rs`, `walk.rs`, `space.rs`, `dupes.rs`, `tidy.rs`, `port.rs`, `ui.rs`, `page.html`.

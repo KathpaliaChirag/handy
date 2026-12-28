@@ -4,6 +4,7 @@ mod dupes;
 mod port;
 mod space;
 mod tidy;
+mod ui;
 mod walk;
 
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ handy tidy  [folder]         preview sorting loose files by type
 handy tidy  [folder] --go    do it
 handy undo                   reverse the last tidy
 handy port  <number>         who is using a port
+handy ui    [folder]         all of this as a page in your browser
 
 With no folder, your Downloads folder is used.";
 
@@ -29,7 +31,7 @@ fn main() {
     let folder = rest.first().map(PathBuf::from).unwrap_or_else(downloads);
     let command = args.first().map(String::as_str);
 
-    if matches!(command, Some("space" | "dupes" | "tidy")) && !folder.is_dir() {
+    if matches!(command, Some("space" | "dupes" | "tidy" | "ui")) && !folder.is_dir() {
         eprintln!("handy: {} is not a folder", folder.display());
         std::process::exit(1);
     }
@@ -38,6 +40,7 @@ fn main() {
         Some("dupes") => dupes::run(&folder),
         Some("tidy") => tidy::run(&folder, go),
         Some("undo") => tidy::undo(),
+        Some("ui") => ui::run(folder),
         Some("port") => port::run(rest.first().and_then(|p| p.parse().ok())),
         _ => {
             println!("{HELP}");

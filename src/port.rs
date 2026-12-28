@@ -25,15 +25,23 @@ fn listeners(netstat: &str, port: u16) -> Vec<u32> {
     ids
 }
 
+/// Every program listening on the port, as (process id, name).
+pub fn owners(port: u16) -> io::Result<Vec<(u32, String)>> {
+    let mut out = vec![];
+    for id in listeners(&output("netstat", &["-ano"])?, port) {
+        let row = output("tasklist", &["/FI", &format!("PID eq {id}"), "/FO", "CSV", "/NH"])?;
+        out.push((id, row.split('"').nth(1).unwrap_or("unknown").to_string()));
+    }
+    Ok(out)
+}
+
 pub fn run(port: Option<u16>) -> io::Result<()> {
     let port = port.ok_or_else(|| io::Error::other("give a port number, for example: handy port 3000"))?;
-    let ids = listeners(&output("netstat", &["-ano"])?, port);
-    if ids.is_empty() {
+    let found = owners(port)?;
+    if found.is_empty() {
         println!("Port {port} is free.");
     }
-    for id in ids {
-        let row = output("tasklist", &["/FI", &format!("PID eq {id}"), "/FO", "CSV", "/NH"])?;
-        let name = row.split('"').nth(1).unwrap_or("unknown");
+    for (id, name) in found {
         println!("Port {port} is used by {name} (process {id}).\nTo stop it: taskkill /PID {id} /F");
     }
     Ok(())

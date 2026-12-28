@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>handy</title>
+<style>
+  :root { --bg:#0e1020; --card:#171a30; --line:#2a2e4d; --ink:#e8eaf6; --dim:#8d93b8; --a:#7c5cff; --b:#22d3a5; }
+  * { box-sizing:border-box; margin:0 }
+  body { background:radial-gradient(900px 500px at 80% -10%,#2a1f5c,transparent),var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI",system-ui,sans-serif; min-height:100vh; padding:32px 20px }
+  main { max-width:860px; margin:auto }
+  header { display:flex; justify-content:space-between; align-items:center }
+  h1 { font-size:30px; letter-spacing:-1px; background:linear-gradient(90deg,var(--a),var(--b)); -webkit-background-clip:text; color:transparent }
+  nav { display:flex; gap:8px; margin:22px 0; flex-wrap:wrap }
+  button { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 18px; font:inherit; cursor:pointer; transition:.15s }
+  button:hover { border-color:var(--a); transform:translateY(-1px) }
+  button.on, button.go { background:linear-gradient(90deg,var(--a),#5b8cff); border-color:transparent }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-bottom:14px }
+  .big { font-size:38px; font-weight:700 }
+  .dim { color:var(--dim) }
+  .row { margin:12px 0 }
+  .top { display:flex; justify-content:space-between; gap:16px }
+  .top span:first-child, .path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .bar { height:8px; background:#0b0d1a; border-radius:8px; margin-top:4px; overflow:hidden }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--a),var(--b)); border-radius:8px; animation:grow .6s ease-out }
+  @keyframes grow { from { width:0 } }
+  input { background:#0b0d1a; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 14px; font:inherit; width:140px; margin-right:8px }
+  .wait { text-align:center; padding:50px; color:var(--dim); animation:pulse 1s infinite alternate }
+  @keyframes pulse { to { opacity:.35 } }
+</style>
+<main>
+  <header><h1>handy</h1><button id="quit">Quit</button></header>
+  <nav>
+    <button data-tab="space">Disk space</button>
+    <button data-tab="dupes">Duplicates</button>
+    <button data-tab="tidy">Tidy up</button>
+    <button data-tab="port">Busy port</button>
+  </nav>
+  <section id="view"></section>
+</main>
+<script>
+const key = location.hash.slice(1);
+const view = document.getElementById('view');
+let current = 0;
+
+// File names are put in with textContent, never as HTML.
+function el(tag, cls, text, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  e.append(...kids);
+  return e;
+}
+const card = (...kids) => el('div', 'card', null, ...kids);
+function button(label, cls, act) { const b = el('button', cls, label); b.onclick = act; return b; }
+function human(n) {
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + ' ' + u[i];
+}
+async function api(path, method = 'GET') {
+  const r = await fetch('/api/' + path, { method, headers: { 'X-Key': key } });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+// Shows a waiting message, and ignores the answer if you have moved on.
+async function load(path, draw, method) {
+  const mine = ++current;
+  view.replaceChildren(el('div', 'wait', 'Looking...'));
+  try {
+    const data = await api(path, method);
+    if (mine === current) view.replaceChildren(...draw(data));
+  } catch (e) {
+    if (mine === current) view.replaceChildren(card(el('div', null, e.message)));
+  }
+}
+function bars(title, items) {
+  const max = Math.max(1, ...items.map(i => i.size));
+  return card(el('h3', null, title), ...items.map(i => {
+    const fill = el('i'); fill.style.width = (100 * i.size / max) + '%';
+    const name = el('span', null, i.name); name.title = i.name;
+    return el('div', 'row', null, el('div', 'top', null, name, el('b', null, human(i.size))), el('div', 'bar', null, fill));
+  }));
+}
+
+const tabs = {
+  space: () => load('space', d => [
+    card(el('div', 'big', human(d.total)), el('div', 'dim', d.count + ' files in ' + d.folder)),
+    bars('Biggest things inside', d.top),
+    bars('Biggest files', d.files),
+  ]),
+  dupes: () => load('dupes', d => [
+    card(el('div', 'big', human(d.wasted)), el('div', 'dim', 'could be freed from ' + d.sets + ' sets of identical files. Nothing is deleted for you.')),
+    ...d.groups.map(g => card(el('b', null, human(g.size) + ' each'), ...g.paths.map(p => el('div', 'path dim', p)))),
+  ]),
+  tidy: () => load('tidy', d => {
+    const total = d.reduce((n, k) => n + k.count, 0);
+    const go = button('Move ' + total + ' files', 'go', () => {
+      go.textContent = 'Click again to confirm';
+      go.onclick = () => load('tidy', r => [card(el('div', 'big', r.moved + ' files moved'), undoButton())], 'POST');
+    });
+    return [card(
+      el('div', 'big', total ? total + ' loose files' : 'All tidy'),
+      ...d.map(k => el('div', 'top row', null, el('span', null, k.kind), el('b', null, k.count))),
+      ...(total ? [el('p', 'dim', 'Sub-folders are left alone and nothing is overwritten.'), go] : []),
+      el('span', null, ' '), undoButton(),
+    )];
+  }),
+  port: () => {
+    current++;
+    const box = el('input'); box.type = 'number'; box.placeholder = '3000';
+    const out = el('div', 'row');
+    const check = async () => {
+      const n = box.value || '3000';
+      out.textContent = 'Looking...';
+      try {
+        const d = await api('port/' + n);
+        out.textContent = '';
+        out.append(...(d.length ? d.map(p => el('div', null, 'Port ' + n + ' is used by ' + p.name + ' (process ' + p.id + ').')) : [el('div', null, 'Port ' + n + ' is free.')]));
+      } catch (e) { out.textContent = e.message; }
+    };
+    box.onkeydown = e => { if (e.key === 'Enter') check(); };
+    view.replaceChildren(card(el('p', 'dim', 'Which program is holding a port?'), box, button('Check', 'go', check), out));
+  },
+};
+function undoButton() {
+  return button('Undo last tidy', '', () => load('undo', r => [card(el('div', 'big', r.returned + ' files put back'))], 'POST'));
+}
+
+for (const b of document.querySelectorAll('nav button')) {
+  b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+    tabs[b.dataset.tab]();
+  };
+}
+document.getElementById('quit').onclick = async () => {
+  await fetch('/api/quit', { method: 'POST', headers: { 'X-Key': key } }).catch(() => {});
+  document.body.replaceChildren(el('div', 'wait', 'Closed. You can shut this tab.'));
+};
+document.querySelector('nav button').click();
+</script>

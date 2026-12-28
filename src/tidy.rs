@@ -101,36 +101,52 @@ fn reverse(journal: &Path) -> io::Result<usize> {
     Ok(done)
 }
 
-pub fn run(folder: &Path, go: bool) -> io::Result<()> {
+/// How many files would go to each folder. Changes nothing.
+pub fn preview(folder: &Path) -> io::Result<Vec<(&'static str, usize)>> {
     // Moving files around inside a code project would break it.
     if folder.join(".git").exists() || folder.join("Cargo.toml").exists() || folder.join("package.json").exists() {
         return Err(io::Error::other("this looks like a code project, not tidying it"));
     }
     let moves = plan(folder)?;
-    if moves.is_empty() {
-        println!("Nothing to tidy.");
-        return Ok(());
-    }
-    for (kind, _) in KINDS {
-        let n = moves.iter().filter(|(_, to)| to.parent().and_then(Path::file_name).is_some_and(|d| d == kind)).count();
-        if n > 0 {
-            println!("  {n:>4}  -> {kind}");
-        }
-    }
-    if !go {
-        println!("\nPreview only: {} files would move. Add --go to do it.", moves.len());
-        return Ok(());
+    let count = |kind: &str| moves.iter().filter(|(_, to)| to.parent().and_then(Path::file_name).is_some_and(|d| d == kind)).count();
+    Ok(KINDS.iter().map(|(kind, _)| (*kind, count(kind))).filter(|(_, n)| *n > 0).collect())
+}
+
+/// Does the move and returns how many files went.
+pub fn go(folder: &Path) -> io::Result<usize> {
+    if preview(folder)?.is_empty() {
+        return Ok(0);
     }
     // Keep the earlier journal if there is one, so it can still be undone by hand.
     if journal().exists() {
         fs::rename(journal(), journal().with_extension("previous.log"))?;
     }
-    println!("\nMoved {} files. `handy undo` puts them back.", apply(&moves, &journal())?);
+    apply(&plan(folder)?, &journal())
+}
+
+pub fn restore() -> io::Result<usize> {
+    reverse(&journal())
+}
+
+pub fn run(folder: &Path, really: bool) -> io::Result<()> {
+    let kinds = preview(folder)?;
+    if kinds.is_empty() {
+        println!("Nothing to tidy.");
+        return Ok(());
+    }
+    for (kind, n) in &kinds {
+        println!("  {n:>4}  -> {kind}");
+    }
+    if really {
+        println!("\nMoved {} files. `handy undo` puts them back.", go(folder)?);
+    } else {
+        println!("\nPreview only: {} files would move. Add --go to do it.", kinds.iter().map(|k| k.1).sum::<usize>());
+    }
     Ok(())
 }
 
 pub fn undo() -> io::Result<()> {
-    println!("Returned {} files.", reverse(&journal())?);
+    println!("Returned {} files.", restore()?);
     Ok(())
 }
 
