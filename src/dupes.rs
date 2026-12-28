@@ -8,6 +8,15 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+/// Folders that tools manage themselves. Copies in there are normal, and
+/// deleting one can break a program.
+const MANAGED: [&str; 5] = [".git", ".venv", "venv", "node_modules", "target"];
+
+fn managed(root: &Path, path: &Path) -> bool {
+    let inside = path.strip_prefix(root).unwrap_or(path);
+    inside.parent().is_some_and(|p| p.iter().any(|part| MANAGED.iter().any(|m| part == *m)))
+}
+
 /// Reads until the buffer is full or the file ends.
 fn fill(f: &mut File, buf: &mut [u8]) -> io::Result<usize> {
     let mut have = 0;
@@ -38,7 +47,7 @@ fn same(a: &Path, b: &Path) -> io::Result<bool> {
 pub fn find(folder: &Path) -> Vec<(u64, Vec<PathBuf>)> {
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
     for f in walk::files(folder).0 {
-        if !f.cloud_only && f.size > 0 {
+        if !f.cloud_only && f.size > 0 && !managed(folder, &f.path) {
             by_size.entry(f.size).or_default().push(f.path);
         }
     }
@@ -84,6 +93,8 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "same").unwrap();
         std::fs::write(dir.join("sub/b.bin"), "same").unwrap();
         std::fs::write(dir.join("c.txt"), "diff").unwrap();
+        std::fs::create_dir_all(dir.join("node_modules")).unwrap();
+        std::fs::write(dir.join("node_modules/d.txt"), "same").unwrap();
         let found = super::find(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), 1);

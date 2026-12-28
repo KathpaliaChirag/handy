@@ -19,6 +19,8 @@ With no folder given, Downloads is used.
 - `tidy` only previews until you add `--go`. It moves loose files only, never
   overwrites, and records each move first so `undo` can reverse it.
 - It refuses to tidy a folder that looks like a code project.
+- `dupes` skips `.git`, `.venv`, `venv`, `node_modules` and `target`, where
+  copies are normal and deleting one can break things.
 - Links and junctions are not followed. OneDrive files that are only in the
   cloud are not opened, so nothing gets downloaded behind your back.
 
